@@ -1,5 +1,46 @@
 const https = require("https");
+const { Resolver, lookup: defaultLookup } = require("dns");
 const axios = require("axios");
+
+const cfResolver = new Resolver();
+cfResolver.setServers(["1.1.1.1", "1.0.0.1"]);
+const dnsCache = new Map();
+const DNS_CACHE_TTL_MS = 5 * 60 * 1000;
+
+function cloudflareLookup(hostname, options, callback) {
+  if (typeof options === "function") {
+    callback = options;
+    options = {};
+  }
+
+  const cached = dnsCache.get(hostname);
+  if (cached && cached.expiresAt > Date.now()) {
+    if (options && options.all) {
+      return callback(
+        null,
+        cached.addresses.map((address) => ({ address, family: 4 }))
+      );
+    }
+    return callback(null, cached.addresses[0], 4);
+  }
+
+  cfResolver.resolve4(hostname, (err, addresses) => {
+    if (!err && addresses && addresses.length > 0) {
+      dnsCache.set(hostname, {
+        addresses,
+        expiresAt: Date.now() + DNS_CACHE_TTL_MS,
+      });
+      if (options && options.all) {
+        return callback(
+          null,
+          addresses.map((address) => ({ address, family: 4 }))
+        );
+      }
+      return callback(null, addresses[0], 4);
+    }
+    return defaultLookup(hostname, options, callback);
+  });
+}
 
 const BASE_URL = "https://komiku.org";
 const PLACEHOLDER_IMAGE_RE = /\/asset\/img\/lazy\.jpg/i;
@@ -13,6 +54,7 @@ const CLOUDFLARE_BODY_RE =
 const httpsAgent = new https.Agent({
   rejectUnauthorized: false,
   keepAlive: true,
+  lookup: cloudflareLookup,
 });
 
 const requestHeaders = {
