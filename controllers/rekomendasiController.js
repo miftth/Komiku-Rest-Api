@@ -70,6 +70,35 @@ const getRekomendasi = async (req, res) => {
     });
 
     if (!rekomendasi.length) {
+      const apiHtml = await fetchHtml("https://api.komiku.org/manga/?orderby=meta_value_num", {
+        headers: { Referer: `${BASE_URL}/` },
+      });
+      const $api = cheerio.load(apiHtml);
+      $api(".bge").each((_, el) => {
+        const card = $api(el);
+        const linkTag = card.find('a[href*="/manga/"]').first();
+        const originalLink = getAbsoluteUrl(linkTag.attr("href"));
+        const slug = extractMangaSlug(originalLink);
+        if (!slug || seen.has(slug)) return;
+        const imgTag = card.find("img").first();
+        const title =
+          cleanTitle(card.find("h3, h2, h4").first().text()) ||
+          cleanTitle(linkTag.attr("title")) ||
+          cleanTitle(imgTag.attr("alt"));
+        const thumbnail = getImageUrl($api, imgTag);
+        if (title && thumbnail && originalLink) {
+          seen.add(slug);
+          rekomendasi.push({
+            title,
+            originalLink,
+            apiDetailLink: `/detail-komik/${slug}`,
+            thumbnail,
+          });
+        }
+      });
+    }
+
+    if (!rekomendasi.length) {
       logEmptyParse("GET /rekomendasi", data, {
         target: BASE_URL,
         selector: '#Terbaru article.ls2 a[href*="/manga/"], img',
