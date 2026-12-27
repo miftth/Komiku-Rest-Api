@@ -18,14 +18,25 @@ const getSearch = async (req, res) => {
   if (!keyword)
     return res.status(400).json({ error: "Parameter q wajib diisi" });
 
+  const apiSearchUrl = `https://api.komiku.org/?post_type=manga&s=${encodeURIComponent(
+    keyword
+  )}`;
   const searchUrl = `${BASE_URL}/?s=${encodeURIComponent(
     keyword
   )}&post_type=manga`;
 
   try {
-    const html = await fetchHtml(searchUrl);
-    const $ = cheerio.load(html);
-    let hasil = parseResults($);
+    let html = await fetchHtml(apiSearchUrl, {
+      headers: { Referer: `${BASE_URL}/` },
+    });
+    let $ = cheerio.load(html);
+    let hasil = $(".bge").length ? parseResults($) : [];
+
+    if (!hasil.length) {
+      html = await fetchHtml(searchUrl);
+      $ = cheerio.load(html);
+      hasil = parseResults($);
+    }
 
     if (!hasil.length) {
       const htmxUrl =

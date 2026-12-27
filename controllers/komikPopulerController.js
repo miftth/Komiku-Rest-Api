@@ -109,6 +109,75 @@ function scrapeKomikSection($, sectionSelector, fallbackTitle, typeFilter = "") 
   return { title: fallbackTitle, items };
 }
 
+function parseBgePopularCard($, el, defaultType = "") {
+  const card = $(el);
+  const mangaLinkElement = card.find('a[href*="/manga/"]').first();
+  const originalLink = getAbsoluteUrl(mangaLinkElement.attr("href"));
+  const mangaSlug = extractMangaSlug(originalLink);
+  const img = card.find("img").first();
+
+  const rawTitle =
+    cleanTitle(card.find("h3, h2, h4").first().text()) ||
+    cleanTitle(mangaLinkElement.attr("title")) ||
+    cleanTitle(img.attr("alt"));
+
+  const typeText = normalizeText(card.find(".tpe1_inf b, .tpe1_inf strong").first().text());
+  const typeGenreText = normalizeText(card.find(".tpe1_inf").first().text());
+  const genre = typeGenreText.replace(typeText, "").trim();
+  const readersText = normalizeText(card.find(".judul2").first().text());
+  const readersMatch = readersText.match(/([\d.,]+\s*(?:rb|jt|k|m)?\s*pembaca)/i);
+  const readers = readersMatch ? readersMatch[1] : readersText.split("|")[0]?.trim() || "";
+
+  const chapterLinks = card.find('a[href*="chapter"]').toArray();
+  const latestChapterElement = chapterLinks.length
+    ? $(chapterLinks[chapterLinks.length - 1])
+    : null;
+  const originalChapterLink = latestChapterElement
+    ? getAbsoluteUrl(latestChapterElement.attr("href"))
+    : null;
+  const latestChapter = latestChapterElement
+    ? normalizeText(latestChapterElement.attr("title")) ||
+      normalizeText(latestChapterElement.text())
+    : "";
+  const chapterNumber =
+    extractChapterNumber(originalChapterLink) ||
+    latestChapter.match(/Chapter\s*([\d.]+)/i)?.[1] ||
+    "";
+
+  return {
+    title: rawTitle,
+    originalLink,
+    apiDetailLink: mangaSlug ? `/detail-komik/${mangaSlug}` : null,
+    thumbnail: getImageUrl($, img),
+    genre,
+    readers,
+    latestChapter,
+    originalChapterLink,
+    apiChapterLink: getApiChapterLink(originalChapterLink, mangaSlug),
+    mangaSlug,
+    chapterNumber,
+    type: typeText || defaultType,
+  };
+}
+
+async function fetchPopularByType(type, fallbackTitle) {
+  const url = `https://api.komiku.org/manga/?orderby=meta_value_num&tipe=${encodeURIComponent(
+    type.toLowerCase()
+  )}`;
+  const html = await fetchHtml(url, { headers: { Referer: `${BASE_URL}/` } });
+  const $ = cheerio.load(html);
+  const seen = new Set();
+  const items = $(".bge")
+    .toArray()
+    .map((el) => parseBgePopularCard($, el, type))
+    .filter((item) => {
+      if (!item.title || !item.originalLink || seen.has(item.mangaSlug)) return false;
+      seen.add(item.mangaSlug);
+      return true;
+    });
+  return { title: fallbackTitle, items };
+}
+
 async function loadHomepage() {
   const data = await fetchHtml(BASE_URL);
   return { data, $: cheerio.load(data) };
@@ -125,12 +194,11 @@ function ensureItems(context, data, result) {
 
 const komikPopuler = async (req, res) => {
   try {
-    const { data, $ } = await loadHomepage();
-    const mangaPopuler = scrapeKomikSection($, "#Komik_Populer", "Manga Populer", "Manga");
-    const manhwaPopuler = scrapeKomikSection($, "#Komik_Populer", "Manhwa Populer", "Manhwa");
-    const manhuaPopuler = scrapeKomikSection($, "#Komik_Populer", "Manhua Populer", "Manhua");
-
-    ensureItems("GET /komik-populer manga", data, mangaPopuler);
+    const [mangaPopuler, manhwaPopuler, manhuaPopuler] = await Promise.all([
+      fetchPopularByType("Manga", "Manga Populer"),
+      fetchPopularByType("Manhwa", "Manhwa Populer"),
+      fetchPopularByType("Manhua", "Manhua Populer"),
+    ]);
 
     res.json({
       manga: mangaPopuler,
@@ -149,9 +217,7 @@ const komikPopuler = async (req, res) => {
 
 const rekomendasiManga = async (req, res) => {
   try {
-    const { data, $ } = await loadHomepage();
-    const mangaPopuler = scrapeKomikSection($, "#Komik_Populer", "Manga Populer", "Manga");
-    ensureItems("GET /komik-populer/manga", data, mangaPopuler);
+    const mangaPopuler = await fetchPopularByType("Manga", "Manga Populer");
     res.json(mangaPopuler);
   } catch (err) {
     if (isCloudflareBlock(err)) return sendUpstreamBlocked(res);
@@ -165,9 +231,7 @@ const rekomendasiManga = async (req, res) => {
 
 const rekomendasiManhwa = async (req, res) => {
   try {
-    const { data, $ } = await loadHomepage();
-    const manhwaPopuler = scrapeKomikSection($, "#Komik_Populer", "Manhwa Populer", "Manhwa");
-    ensureItems("GET /komik-populer/manhwa", data, manhwaPopuler);
+    const manhwaPopuler = await fetchPopularByType("Manhwa", "Manhwa Populer");
     res.json(manhwaPopuler);
   } catch (err) {
     if (isCloudflareBlock(err)) return sendUpstreamBlocked(res);
@@ -181,9 +245,7 @@ const rekomendasiManhwa = async (req, res) => {
 
 const rekomendasiManhua = async (req, res) => {
   try {
-    const { data, $ } = await loadHomepage();
-    const manhuaPopuler = scrapeKomikSection($, "#Komik_Populer", "Manhua Populer", "Manhua");
-    ensureItems("GET /komik-populer/manhua", data, manhuaPopuler);
+    const manhuaPopuler = await fetchPopularByType("Manhua", "Manhua Populer");
     res.json(manhuaPopuler);
   } catch (err) {
     if (isCloudflareBlock(err)) return sendUpstreamBlocked(res);
@@ -201,3 +263,5 @@ module.exports = {
   rekomendasiManhwa,
   rekomendasiManhua,
 };
+
+
