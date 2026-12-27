@@ -72,7 +72,8 @@ async function scrapeKomikDetail(url) {
   const thumbnail =
     getImageUrl($, $("section#Informasi img").first()) ||
     getAbsoluteUrl($("meta[itemprop='image']").attr("content")) ||
-    getImageUrl($, $("article img").first());
+    getAbsoluteUrl($("meta[property='og:image']").attr("content")) ||
+    getImageUrl($, $('img[src*="cover"], article img').first());
 
   const infoTable = {};
   $("section#Informasi table tr, section#Informasi .inftable tr").each(
@@ -200,7 +201,7 @@ async function scrapeKomikDetail(url) {
 const getDetail = async (req, res) => {
   try {
     const { slug } = req.params;
-    const komikUrl = `${BASE_URL}/manga/${slug}/`;
+    const komikUrl = `${BASE_URL}/manga/${slug}`;
     const komikDetail = await scrapeKomikDetail(komikUrl);
 
     if (!komikDetail.title || !komikDetail.chapters.length) {

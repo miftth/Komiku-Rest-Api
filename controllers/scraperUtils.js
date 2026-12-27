@@ -104,6 +104,7 @@ async function fetchHtml(url, options = {}, retries = 2) {
       retries > 0 &&
       (err.code === "ECONNABORTED" ||
         err.code === "ETIMEDOUT" ||
+        err.code === "ECONNRESET" ||
         (err.message && err.message.includes("timeout")))
     ) {
       await new Promise((resolve) => setTimeout(resolve, 800));

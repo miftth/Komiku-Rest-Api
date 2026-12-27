@@ -177,7 +177,7 @@ const getBacaChapter = async (req, res) => {
     });
 
     const images = [];
-    $("#Baca_Komik img, img.ww, img[id]").each((_, el) => {
+    $("#Baca_Komik img, img.ww, img[id], picture img, main img").each((_, el) => {
       const img = $(el);
       const src = getImageUrl($, img);
       const id = normalizeText(img.attr("id"));
@@ -201,8 +201,8 @@ const getBacaChapter = async (req, res) => {
         image.src && allImages.findIndex((item) => item.src === image.src) === index
     );
 
-    const navigationLinks = $("#Judul")
-      .parent()
+    const navRoot = $("#Judul").length ? $("#Judul").parent() : $.root();
+    const navigationLinks = navRoot
       .find('a[href*="chapter"]')
       .toArray()
       .map((el) => getAbsoluteUrl($(el).attr("href")))
