@@ -26,6 +26,7 @@ process.on("unhandledRejection", (reason, promise) => {
 const app = express();
 const port = process.env.PORT || 3001;
 const rateLimiter = require("./middleware/rateLimiter");
+const cacheMiddleware = require("./middleware/cacheMiddleware");
 
 app.use(rateLimiter);
 app.use(
@@ -142,17 +143,17 @@ app.use((req, res, next) => {
   next();
 });
 
-app.use("/rekomendasi", rekomendasiRoute);
-app.use("/terbaru", terbaruRoute);
-app.use("/pustaka", pustakaRouter);
-app.use("/komik-populer", komikPopulerRoute);
-app.use("/detail-komik", detailKomikRoute);
-app.use("/baca-chapter", bacaChapterRoute);
-app.use("/search", searchRoute);
-app.use("/berwarna", berwarnaRoute);
-app.use("/genre-all", genreAll);
-app.use("/genre-rekomendasi", genreRekomendasi);
-app.use("/genre", genreDetail);
+app.use("/rekomendasi", cacheMiddleware(300), rekomendasiRoute);
+app.use("/terbaru", cacheMiddleware(180), terbaruRoute);
+app.use("/pustaka", cacheMiddleware(300), pustakaRouter);
+app.use("/komik-populer", cacheMiddleware(300), komikPopulerRoute);
+app.use("/detail-komik", cacheMiddleware(300), detailKomikRoute);
+app.use("/baca-chapter", cacheMiddleware(1800), bacaChapterRoute);
+app.use("/search", cacheMiddleware(300), searchRoute);
+app.use("/berwarna", cacheMiddleware(300), berwarnaRoute);
+app.use("/genre-all", cacheMiddleware(3600), genreAll);
+app.use("/genre-rekomendasi", cacheMiddleware(3600), genreRekomendasi);
+app.use("/genre", cacheMiddleware(300), genreDetail);
 
 app.listen(port, () => {
   console.log(`Server jalan di http://localhost:${port}`);
